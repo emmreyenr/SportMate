@@ -1,2 +1,1 @@
-# SportMate
-SportMate, spor partneri bulma, sohbet etme, saha veya ekipman kiralama ve eğitmenlerle buluşma odaklı bir mobil uygulamadır.
+SportMate, spor yapmak isteyen kullanıcıları bir araya getiren; partner eşleşmesi, sohbet, müsaitlik ilanları, saha ve ekipman kiralama, eğitmen başvuruları ve ders keşfi sunan modern bir mobil uygulamadır.
