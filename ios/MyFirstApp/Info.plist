@@ -34,7 +34,15 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>Yakınınızdaki saha, eğitmen ve spor arkadaşlarını gösterebilmemiz için konumunuza ihtiyacımız var.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Profil fotoğrafı ve paylaşım için kamerayı kullanıyoruz.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Profil ve paylaşım görselleri için fotoğraflarınıza erişim gerekir.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Oluşturduğunuz görselleri galerinize kaydedebilmemiz için izin gereklidir.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Video çekimleri için mikrofon erişimi gereklidir.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

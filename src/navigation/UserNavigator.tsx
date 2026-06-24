@@ -12,6 +12,11 @@ import ProfileScreen from '../screens/Profile/ProfileScreen';
 import UserProfileScreen from '../screens/Profile/UserProfileScreen';
 import ChatHubScreen from '../screens/Chat/ChatHubScreen';
 import ChatConversationScreen from '../screens/Chat/ChatConversationScreen';
+import NotificationsScreen from '../screens/Notifications/NotificationsScreen';
+import MapScreen from '../screens/Map/MapScreen';
+import ActivityFeedScreen from '../screens/Feed/ActivityFeedScreen';
+import AchievementsScreen from '../screens/Achievements/AchievementsScreen';
+import CalendarScreen from '../screens/Calendar/CalendarScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -20,13 +25,18 @@ const HomeStack = () => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
     <Stack.Screen name="HomeMain" component={HomeScreen} />
     <Stack.Screen name="UserProfile" component={UserProfileScreen} />
-    <Stack.Screen name="Notifications" component={HomeScreen} />
+    <Stack.Screen name="Notifications" component={NotificationsScreen} />
+    <Stack.Screen name="MapView" component={MapScreen} />
+    <Stack.Screen name="ActivityFeed" component={ActivityFeedScreen} />
+    <Stack.Screen name="Calendar" component={CalendarScreen} />
+    <Stack.Screen name="Achievements" component={AchievementsScreen} />
   </Stack.Navigator>
 );
 
 const RentalStack = () => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
     <Stack.Screen name="RentalMain" component={RentalScreen} />
+    <Stack.Screen name="RentalMap" component={MapScreen} />
   </Stack.Navigator>
 );
 
@@ -47,6 +57,8 @@ const LessonStack = () => (
 const ProfileStack = () => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
     <Stack.Screen name="ProfileMain" component={ProfileScreen} />
+    <Stack.Screen name="Achievements" component={AchievementsScreen} />
+    <Stack.Screen name="Calendar" component={CalendarScreen} />
   </Stack.Navigator>
 );
 

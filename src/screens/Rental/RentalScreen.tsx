@@ -13,41 +13,16 @@ import {COLORS, SIZES, SHADOWS} from '../../utils/theme';
 import {supabase} from '../../services/supabase';
 import {useAuth} from '../../context/AuthContext';
 import BadgeIcon from '../../components/BadgeIcon';
+import {cacheGet, cacheSet} from '../../services/offlineCache';
+import PhotoStrip from '../../components/PhotoStrip';
+import Input from '../../components/Input';
 
-type TabType = 'saha' | 'ekipman';
+type SportFilter = 'Tumu' | 'Futbol' | 'Basketbol' | 'Tenis' | 'Voleybol';
+type PriceSort = 'none' | 'asc' | 'desc';
 
-const DEMO_VENUES = [
-  {
-    id: '1',
-    name: 'Maslak Tenis Kortu',
-    type: 'saha',
-    sport: 'Tenis',
-    price: 1250,
-    location: 'Maslak, İstanbul',
-    description: 'Profesyonel tenis kortu, aydınlatmalı',
-    available: true,
-    rating: 4.8,
-    review_count: 61,
-    owner_name: 'Maslak Sports Club',
-    owner_rating: 4.9,
-    available_slots: ['18:00', '19:30', '21:00'],
-  },
-  {
-    id: '2',
-    name: 'Kadıköy Halı Saha',
-    type: 'saha',
-    sport: 'Futbol',
-    price: 800,
-    location: 'Kadıköy, İstanbul',
-    description: 'Kapalı halı saha, 7v7',
-    available: true,
-    rating: 4.6,
-    review_count: 48,
-    owner_name: 'Kadıköy Arena',
-    owner_rating: 4.7,
-    available_slots: ['17:00', '20:00', '22:00'],
-  },
-];
+const SPORT_FILTERS: SportFilter[] = ['Tumu', 'Futbol', 'Basketbol', 'Tenis', 'Voleybol'];
+
+const CACHE_KEY_EQUIPMENT = 'rentals_equipment';
 
 const DEMO_EQUIPMENT = [
   {
@@ -56,14 +31,17 @@ const DEMO_EQUIPMENT = [
     type: 'ekipman',
     sport: 'Tenis',
     price: 1550,
-    location: 'Ekipman Kiralık',
+    location: 'Ekipman Kiralik',
     description: 'Wilson Pro Staff profesyonel raket',
     available: true,
     rating: 4.9,
     review_count: 32,
     owner_name: 'Court Supply',
     owner_rating: 4.8,
-    available_slots: ['Bugün 14:00', 'Yarın 10:00', 'Yarın 18:00'],
+    available_slots: ['Bugun 14:00', 'Yarin 10:00', 'Yarin 18:00'],
+    gallery_urls: [
+      'https://images.unsplash.com/photo-1542144612-1b3641ec3459?auto=format&fit=crop&w=900&q=80',
+    ],
   },
   {
     id: '5',
@@ -71,18 +49,20 @@ const DEMO_EQUIPMENT = [
     type: 'ekipman',
     sport: 'Futbol',
     price: 250,
-    location: 'Ekipman Kiralık',
-    description: 'FIFA onaylı maç topu',
+    location: 'Ekipman Kiralik',
+    description: 'FIFA onayli mac topu',
     available: true,
     rating: 4.5,
     review_count: 18,
     owner_name: 'Goal House',
     owner_rating: 4.7,
-    available_slots: ['Bugün 16:00', 'Yarın 12:00', 'Yarın 19:00'],
+    available_slots: ['Bugun 16:00', 'Yarin 12:00', 'Yarin 19:00'],
+    gallery_urls: [
+      'https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=900&q=80',
+    ],
   },
 ];
 
-const getTypeGlyph = (tab: TabType) => (tab === 'saha' ? 'SH' : 'EK');
 const getSportGlyph = (sport?: string) => {
   const map: Record<string, string> = {
     Tenis: 'TN',
@@ -94,44 +74,47 @@ const getSportGlyph = (sport?: string) => {
   return map[sport || ''] || 'SP';
 };
 
-const enrichItem = (item: any, type: TabType) => ({
+const enrichItem = (item: any) => ({
   rating: 4.7,
   review_count: 24,
-  owner_name: type === 'saha' ? 'SportMate Partneri' : 'Ekipman Sahibi',
+  owner_name: 'Ekipman Sahibi',
   owner_rating: 4.8,
-  available_slots: type === 'saha' ? ['18:00', '20:00', '21:30'] : ['Bugün 15:00', 'Yarın 11:00'],
+  available_slots: ['Bugun 15:00', 'Yarin 11:00'],
+  gallery_urls: item.gallery_urls || [],
   ...item,
 });
 
 const RentalScreen = () => {
-  const [activeTab, setActiveTab] = useState<TabType>('saha');
-  const [venues, setVenues] = useState<any[]>(DEMO_VENUES);
   const [equipment, setEquipment] = useState<any[]>(DEMO_EQUIPMENT);
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string>('');
+  const [sportFilter, setSportFilter] = useState<SportFilter>('Tumu');
+  const [priceSort, setPriceSort] = useState<PriceSort>('none');
+  const [locationQuery, setLocationQuery] = useState('');
   const {user} = useAuth();
 
   useEffect(() => {
+    loadCachedRentals();
     fetchRentals();
   }, []);
 
-  const fetchRentals = async () => {
-    const {data: venueData} = await supabase
-      .from('rentals')
-      .select('*')
-      .eq('type', 'saha')
-      .eq('available', true);
-    if (venueData && venueData.length > 0) {
-      setVenues(venueData.map(item => enrichItem(item, 'saha')));
+  const loadCachedRentals = async () => {
+    const cachedEquipment = await cacheGet<any[]>(CACHE_KEY_EQUIPMENT);
+    if (cachedEquipment && cachedEquipment.length > 0) {
+      setEquipment(cachedEquipment);
     }
+  };
 
+  const fetchRentals = async () => {
     const {data: equipData} = await supabase
       .from('rentals')
       .select('*')
       .eq('type', 'ekipman')
       .eq('available', true);
     if (equipData && equipData.length > 0) {
-      setEquipment(equipData.map(item => enrichItem(item, 'ekipman')));
+      const enriched = equipData.map(item => enrichItem(item));
+      setEquipment(enriched);
+      await cacheSet(CACHE_KEY_EQUIPMENT, enriched);
     }
   };
 
@@ -143,7 +126,7 @@ const RentalScreen = () => {
   const confirmRental = async () => {
     if (!selectedItem) return;
     if (!selectedSlot) {
-      Alert.alert('Eksik Bilgi', 'Lütfen bir saat seç.');
+      Alert.alert('Eksik Bilgi', 'Lutfen bir saat sec.');
       return;
     }
 
@@ -155,8 +138,8 @@ const RentalScreen = () => {
         booking_date: new Date().toISOString(),
       });
       Alert.alert(
-        'Talep Oluşturuldu',
-        `${selectedItem.name} için ${selectedSlot} saatine kiralama talebin gönderildi.`,
+        'Talep Olusturuldu',
+        `${selectedItem.name} icin ${selectedSlot} saatine kiralama talebin gonderildi.`,
       );
       setSelectedItem(null);
     } catch (e: any) {
@@ -164,37 +147,97 @@ const RentalScreen = () => {
     }
   };
 
-  const data = useMemo(
-    () => (activeTab === 'saha' ? venues : equipment),
-    [activeTab, venues, equipment],
-  );
+  const togglePriceSort = () => {
+    setPriceSort(prev => {
+      if (prev === 'none') return 'asc';
+      if (prev === 'asc') return 'desc';
+      return 'none';
+    });
+  };
+
+  const priceSortLabel = useMemo(() => {
+    if (priceSort === 'asc') return 'Fiyat: Artan';
+    if (priceSort === 'desc') return 'Fiyat: Azalan';
+    return 'Fiyat Sirala';
+  }, [priceSort]);
+
+  const data = useMemo(() => {
+    let items = equipment;
+
+    if (sportFilter !== 'Tumu') {
+      items = items.filter(item => item.sport === sportFilter);
+    }
+
+    if (locationQuery.trim()) {
+      const normalizedQuery = locationQuery.trim().toLowerCase();
+      items = items.filter(item =>
+        `${item.location || ''} ${item.name || ''}`.toLowerCase().includes(normalizedQuery),
+      );
+    }
+
+    if (priceSort === 'asc') {
+      items = [...items].sort((a, b) => a.price - b.price);
+    } else if (priceSort === 'desc') {
+      items = [...items].sort((a, b) => b.price - a.price);
+    }
+
+    return items;
+  }, [equipment, sportFilter, priceSort, locationQuery]);
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Saha & Ekipman Kirala</Text>
+        <Text style={styles.title}>Ekipman Kirala</Text>
+        <Text style={styles.subtitle}>Sadece ekipman kiralama listeleri burada yer alir.</Text>
       </View>
 
-      <View style={styles.tabs}>
-        {(['saha', 'ekipman'] as TabType[]).map(tab => {
-          const isActive = activeTab === tab;
-          return (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, isActive && styles.tabActive]}
-              onPress={() => setActiveTab(tab)}>
-              <BadgeIcon
-                label={getTypeGlyph(tab)}
-                size={22}
-                color={isActive ? COLORS.white : COLORS.primary}
-                backgroundColor={isActive ? 'rgba(255,255,255,0.16)' : '#F3ECFA'}
-              />
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                {tab === 'saha' ? 'Saha Kiralama' : 'Ekipman Kiralama'}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.filterSection}>
+        <Input
+          placeholder="Konum veya alan adı ile filtrele"
+          value={locationQuery}
+          onChangeText={setLocationQuery}
+          icon="phone-outline"
+          autoCapitalize="words"
+        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sportFilterRow}>
+          {SPORT_FILTERS.map(sport => {
+            const isActive = sportFilter === sport;
+            return (
+              <TouchableOpacity
+                key={sport}
+                style={[styles.sportChip, isActive && styles.sportChipActive]}
+                onPress={() => setSportFilter(sport)}>
+                {sport !== 'Tumu' && (
+                  <BadgeIcon
+                    label={getSportGlyph(sport)}
+                    size={16}
+                    color={isActive ? COLORS.white : COLORS.primary}
+                    backgroundColor={isActive ? 'rgba(255,255,255,0.16)' : '#F3ECFA'}
+                  />
+                )}
+                <Text style={[styles.sportChipText, isActive && styles.sportChipTextActive]}>
+                  {sport === 'Tumu' ? 'Tumu' : sport}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <TouchableOpacity
+          style={[styles.priceSortButton, priceSort !== 'none' && styles.priceSortButtonActive]}
+          onPress={togglePriceSort}>
+          <BadgeIcon
+            label="TL"
+            size={16}
+            color={priceSort !== 'none' ? COLORS.white : COLORS.primary}
+            backgroundColor={priceSort !== 'none' ? 'rgba(255,255,255,0.16)' : '#F3ECFA'}
+          />
+          <Text style={[styles.priceSortText, priceSort !== 'none' && styles.priceSortTextActive]}>
+            {priceSortLabel}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -204,9 +247,9 @@ const RentalScreen = () => {
         showsVerticalScrollIndicator={false}
         renderItem={({item}) => (
           <View style={styles.card}>
-            <View style={styles.cardImage}>
+              <View style={styles.cardImage}>
               <BadgeIcon
-                label={activeTab === 'saha' ? 'SA' : getSportGlyph(item.sport)}
+                label={getSportGlyph(item.sport)}
                 size={56}
                 color={COLORS.primary}
                 backgroundColor="#F3ECFA"
@@ -221,15 +264,16 @@ const RentalScreen = () => {
               <View style={styles.metaRow}>
                 <BadgeIcon label="PU" size={18} color={COLORS.secondary} backgroundColor="#FFF8E1" />
                 <Text style={styles.metaValue}>
-                  {item.rating?.toFixed(1)} puan • {item.review_count} değerlendirme
+                  {item.rating?.toFixed(1)} puan * {item.review_count} degerlendirme
                 </Text>
               </View>
               <View style={styles.metaRow}>
                 <BadgeIcon label="MS" size={18} color={COLORS.success} backgroundColor="#EAF8EF" />
                 <Text style={styles.metaValue}>
-                  {item.available_slots?.[0]} ve sonrası müsait
+                  {item.available_slots?.[0]} ve sonrasi musait
                 </Text>
               </View>
+              <PhotoStrip images={item.gallery_urls} label="Galeri" compact />
               {item.description ? <Text style={styles.cardDesc}>{item.description}</Text> : null}
               <View style={styles.cardFooter}>
                 <View>
@@ -239,15 +283,15 @@ const RentalScreen = () => {
                 <TouchableOpacity
                   style={[
                     styles.detailButton,
-                    activeTab === 'ekipman' && styles.detailButtonAlt,
+                    styles.detailButtonAlt,
                   ]}
                   onPress={() => openRentalDetails(item)}>
                   <Text
                     style={[
                       styles.detailButtonText,
-                      activeTab === 'ekipman' && styles.detailButtonTextAlt,
+                      styles.detailButtonTextAlt,
                     ]}>
-                    Detayları Gör
+                    Detaylari Gor
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -263,7 +307,7 @@ const RentalScreen = () => {
               <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={styles.modalHeader}>
                   <BadgeIcon
-                    label={selectedItem.type === 'saha' ? 'SA' : getSportGlyph(selectedItem.sport)}
+                    label={getSportGlyph(selectedItem.sport)}
                     size={54}
                     color={COLORS.primary}
                     backgroundColor="#F3ECFA"
@@ -275,20 +319,22 @@ const RentalScreen = () => {
                 </View>
 
                 <View style={styles.infoCard}>
-                  <Text style={styles.infoTitle}>Özet</Text>
+                  <Text style={styles.infoTitle}>Ozet</Text>
                   <Text style={styles.infoLine}>Puan: {selectedItem.rating?.toFixed(1)} / 5</Text>
-                  <Text style={styles.infoLine}>Değerlendirme: {selectedItem.review_count}</Text>
+                  <Text style={styles.infoLine}>Degerlendirme: {selectedItem.review_count}</Text>
                   <Text style={styles.infoLine}>Sahip: {selectedItem.owner_name}</Text>
-                  <Text style={styles.infoLine}>Sahip Puanı: {selectedItem.owner_rating?.toFixed(1)}</Text>
+                  <Text style={styles.infoLine}>Sahip Puani: {selectedItem.owner_rating?.toFixed(1)}</Text>
                 </View>
 
                 <View style={styles.infoCard}>
-                  <Text style={styles.infoTitle}>Açıklama</Text>
+                  <Text style={styles.infoTitle}>Aciklama</Text>
                   <Text style={styles.infoLine}>{selectedItem.description}</Text>
                 </View>
 
+                <PhotoStrip images={selectedItem.gallery_urls} label="Saha / ekipman galeri" />
+
                 <View style={styles.infoCard}>
-                  <Text style={styles.infoTitle}>Müsait Zamanlar</Text>
+                  <Text style={styles.infoTitle}>Musait Zamanlar</Text>
                   <View style={styles.slotWrap}>
                     {(selectedItem.available_slots || []).map((slot: string) => {
                       const active = slot === selectedSlot;
@@ -308,25 +354,25 @@ const RentalScreen = () => {
 
                 <View style={styles.modalFooter}>
                   <View>
-                    <Text style={styles.priceLabel}>Talep fiyatı</Text>
+                    <Text style={styles.priceLabel}>Talep fiyati</Text>
                     <Text style={styles.price}>{selectedItem.price} TL</Text>
                   </View>
                   <View style={styles.footerActions}>
                     <TouchableOpacity style={styles.secondaryBtn} onPress={() => setSelectedItem(null)}>
-                      <Text style={styles.secondaryBtnText}>Vazgeç</Text>
+                      <Text style={styles.secondaryBtnText}>Vazgec</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[
                         styles.primaryBtn,
-                        selectedItem.type === 'ekipman' && styles.primaryBtnAlt,
+                        styles.primaryBtnAlt,
                       ]}
                       onPress={confirmRental}>
                       <Text
                         style={[
                           styles.primaryBtnText,
-                          selectedItem.type === 'ekipman' && styles.primaryBtnTextAlt,
+                          styles.primaryBtnTextAlt,
                         ]}>
-                        Talep Gönder
+                        Talep Gonder
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -351,37 +397,77 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.padding,
     backgroundColor: COLORS.white,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   title: {
     fontSize: SIZES.xxl,
     fontWeight: '800',
     color: COLORS.primary,
   },
-  tabs: {
-    flexDirection: 'row',
+  subtitle: {
+    fontSize: SIZES.sm,
+    color: COLORS.gray,
+    marginTop: 4,
+  },
+  filterSection: {
+    backgroundColor: COLORS.white,
     paddingHorizontal: SIZES.padding,
     paddingBottom: 12,
-    backgroundColor: COLORS.white,
-    gap: 10,
+    gap: 8,
   },
-  tab: {
-    flex: 1,
+  sportFilterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingRight: 4,
+  },
+  sportChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    borderRadius: SIZES.radius,
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
     backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  tabActive: {
+  sportChipActive: {
     backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
-  tabText: {
+  sportChipText: {
     fontSize: SIZES.sm,
     fontWeight: '700',
     color: COLORS.primary,
   },
-  tabTextActive: {
+  sportChipTextActive: {
+    color: COLORS.white,
+  },
+  priceSortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  priceSortButtonActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  priceSortText: {
+    fontSize: SIZES.sm,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  priceSortTextActive: {
     color: COLORS.white,
   },
   list: {

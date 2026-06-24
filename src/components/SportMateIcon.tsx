@@ -53,6 +53,8 @@ const normalizeName = (name?: string) => {
     KL: 'USERS',
     KY: 'USERS',
     BL: 'BELL',
+    HR: 'MAP',
+    MP: 'MAP',
     ARA: 'SEARCH',
     SF: 'KEY',
     GP: 'TRUST',
@@ -80,6 +82,11 @@ const normalizeName = (name?: string) => {
     X: 'CLOSE',
     AS: 'HOME',
     KR: 'RENTAL',
+    AK: 'FEED',
+    CAL: 'CALENDAR',
+    TKV: 'CALENDAR',
+    PH: 'PHOTO',
+    FL: 'FILTER',
     RP: 'REPORT',
     GR: 'REPORT',
     AY: 'SETTINGS',
@@ -331,6 +338,51 @@ const SportMateIcon: React.FC<SportMateIconProps> = ({
           <>
             <Circle cx="12" cy="12" r="8.2" {...common} />
             <Path d="M12 8v4.2l2.8 2" {...common} />
+          </>
+        );
+      case 'MAP':
+        return (
+          <>
+            <Path d="M5.5 7.2l4.3-1.6 4.4 1.6 4.3-1.6v11.2l-4.3 1.6-4.4-1.6-4.3 1.6V7.2z" {...common} />
+            <Line x1="9.8" y1="5.6" x2="9.8" y2="18.4" {...common} />
+            <Line x1="14.2" y1="7.2" x2="14.2" y2="20" {...common} />
+          </>
+        );
+      case 'CALENDAR':
+        return (
+          <>
+            <Rect x="4.8" y="6.3" width="14.4" height="13.2" rx="2.2" {...common} />
+            <Line x1="4.8" y1="10" x2="19.2" y2="10" {...common} />
+            <Line x1="8.4" y1="4.8" x2="8.4" y2="7.6" {...common} />
+            <Line x1="15.6" y1="4.8" x2="15.6" y2="7.6" {...common} />
+            <Rect x="8.3" y="12.3" width="3.2" height="3.2" rx="0.8" fill={color} />
+          </>
+        );
+      case 'FEED':
+        return (
+          <>
+            <Rect x="5.1" y="5.6" width="13.8" height="12.8" rx="2.4" {...common} />
+            <Line x1="8" y1="9.2" x2="16" y2="9.2" {...common} />
+            <Line x1="8" y1="12.2" x2="16" y2="12.2" {...common} />
+            <Line x1="8" y1="15.2" x2="13.5" y2="15.2" {...common} />
+            <Circle cx="18.1" cy="7" r="2.1" fill={color} />
+          </>
+        );
+      case 'PHOTO':
+        return (
+          <>
+            <Rect x="5.1" y="6.1" width="13.8" height="11.8" rx="2.2" {...common} />
+            <Circle cx="9.2" cy="10" r="1.4" {...common} />
+            <Path d="M7.1 15.8l3.4-3.6 2.7 2.6 1.7-1.8 2 2.8" {...common} />
+          </>
+        );
+      case 'FILTER':
+        return (
+          <>
+            <Path d="M5.5 7h13M8.5 12h7M10.5 17h3" {...common} />
+            <Circle cx="15.2" cy="7" r="1.2" fill={color} />
+            <Circle cx="9.3" cy="12" r="1.2" fill={color} />
+            <Circle cx="12" cy="17" r="1.2" fill={color} />
           </>
         );
       case 'BAN':

@@ -12,6 +12,7 @@ import {
 import {COLORS, SHADOWS, SIZES} from '../../utils/theme';
 import {useAuth} from '../../context/AuthContext';
 import {supabase} from '../../services/supabase';
+import {cacheGet, cacheSet} from '../../services/offlineCache';
 import BadgeIcon from '../../components/BadgeIcon';
 import AppAvatar from '../../components/AppAvatar';
 import Input from '../../components/Input';
@@ -19,6 +20,8 @@ import Button from '../../components/Button';
 
 type HubTab = 'threads' | 'posts';
 type PickerType = 'sport' | 'date' | 'time' | null;
+const CACHE_KEY_THREADS = 'chat_hub_threads';
+const CACHE_KEY_POSTS = 'chat_hub_posts';
 
 const SPORT_OPTIONS = [
   'Futbol',
@@ -72,6 +75,23 @@ const ChatHubScreen = ({navigation, route}: any) => {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!user?.id) {
+      return;
+    }
+
+    const channel = supabase
+      .channel(`chat-hub-${user.id}`)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'chat_threads'}, fetchHubData)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'chat_messages'}, fetchHubData)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'availability_posts'}, fetchHubData)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
     const composeUserId = route.params?.composeUserId;
     if (composeUserId && user?.id) {
       ensureThreadWithUser(composeUserId, route.params?.composeUserName || 'SportMate Üyesi');
@@ -88,6 +108,18 @@ const ChatHubScreen = ({navigation, route}: any) => {
     }
 
     try {
+      const [cachedThreads, cachedPosts] = await Promise.all([
+        cacheGet<any[]>(CACHE_KEY_THREADS),
+        cacheGet<any[]>(CACHE_KEY_POSTS),
+      ]);
+
+      if (cachedThreads?.length) {
+        setThreads(cachedThreads);
+      }
+      if (cachedPosts?.length) {
+        setPosts(cachedPosts);
+      }
+
       const {data: threadRows} = await supabase
         .from('chat_threads')
         .select('*')
@@ -113,8 +145,7 @@ const ChatHubScreen = ({navigation, route}: any) => {
           (peerProfiles || []).map(peer => [peer.id, peer]),
         );
 
-        setThreads(
-          threadRows.map(thread => {
+        const mappedThreads = threadRows.map(thread => {
             const peerId = thread.user_a === user.id ? thread.user_b : thread.user_a;
             const readAt =
               thread.user_a === user.id
@@ -128,8 +159,9 @@ const ChatHubScreen = ({navigation, route}: any) => {
                 (!readAt ||
                   new Date(readAt).getTime() < new Date(thread.updated_at).getTime()),
             };
-          }),
-        );
+          });
+        setThreads(mappedThreads);
+        await cacheSet(CACHE_KEY_THREADS, mappedThreads);
       }
 
       const {data: postRows} = await supabase
@@ -141,13 +173,13 @@ const ChatHubScreen = ({navigation, route}: any) => {
         .order('created_at', {ascending: false});
 
       if (postRows) {
-        setPosts(
-          postRows.filter(
-            post =>
-              post.user_id === user.id ||
-              post.user?.privacy_settings?.show_availability !== false,
-          ),
+        const visiblePosts = postRows.filter(
+          post =>
+            post.user_id === user.id ||
+            post.user?.privacy_settings?.show_availability !== false,
         );
+        setPosts(visiblePosts);
+        await cacheSet(CACHE_KEY_POSTS, visiblePosts);
       }
     } catch (e) {
       console.error('Chat hub fetch error:', e);

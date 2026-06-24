@@ -1,9 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import {createClient} from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const SUPABASE_URL = 'https://qvxqmnifghbdjpnrhbpb.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_tEkBv5uUHoc1TFf9EKzPtw_Mv8m38Lo';
+import {SUPABASE_URL, SUPABASE_ANON_KEY} from '../config/env';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -14,15 +12,4 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   },
 });
 
-// Admin email addresses - these 5 emails get admin access
-export const ADMIN_EMAILS = [
-  'adminemre@gmail.com',
-  'adminberra@gmail.com',
-  'adminemir@gmail.com',
-  'adminrana@gmail.com',
-  'adminzeynep@gmail.com',
-];
-
-export const isAdminEmail = (email: string): boolean => {
-  return ADMIN_EMAILS.includes(email.toLowerCase());
-};
+export const isAdminRole = (role?: string | null): boolean => role === 'admin';

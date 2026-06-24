@@ -1,5 +1,5 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
-import {supabase, isAdminEmail} from '../services/supabase';
+import {supabase} from '../services/supabase';
 import {Session, User} from '@supabase/supabase-js';
 
 export type UserRole = 'user' | 'instructor' | 'admin';
@@ -139,13 +139,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
         .single();
 
       if (error && error.code === 'PGRST116') {
-        // Profile doesn't exist yet, create one
-        const isAdmin = isAdminEmail(email);
+        // Profile doesn't exist yet, create one.
+        // Role is never set client-side; DB default is 'user' and admin
+        // promotion happens server-side only.
         const newProfile = {
           id: userId,
           email,
           full_name: email.split('@')[0],
-          role: isAdmin ? 'admin' : 'user',
           trust_score: 5.0,
           favorite_sports: [],
           avatar_config: {
@@ -173,11 +173,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
           setRole(merged.role as UserRole);
         }
       } else if (data) {
-        // Check if this email should be admin
-        if (isAdminEmail(email) && data.role !== 'admin') {
-          await supabase.from('profiles').update({role: 'admin'}).eq('id', userId);
-          data.role = 'admin';
-        }
         const authUser = userId === user?.id ? user : null;
         const merged = buildProfile(data, authUser);
         setProfile(merged);

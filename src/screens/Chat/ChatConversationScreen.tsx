@@ -1,9 +1,8 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  FlatList,
   KeyboardAvoidingView,
   Platform,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,6 +11,7 @@ import {
 import {COLORS, SHADOWS, SIZES} from '../../utils/theme';
 import {useAuth} from '../../context/AuthContext';
 import {supabase} from '../../services/supabase';
+import {cacheGet, cacheSet} from '../../services/offlineCache';
 import BadgeIcon from '../../components/BadgeIcon';
 import Input from '../../components/Input';
 
@@ -21,14 +21,57 @@ const ChatConversationScreen = ({navigation, route}: any) => {
   const [messages, setMessages] = useState<any[]>([]);
   const [draft, setDraft] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const flatListRef = useRef<FlatList>(null);
+  const cacheKey = `chat_messages_${threadId}`;
 
   useEffect(() => {
     fetchMessages();
     markThreadAsRead();
+
+    const channel = supabase
+      .channel(`chat-${threadId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `thread_id=eq.${threadId}`,
+        },
+        (payload: any) => {
+          const newMessage = payload.new;
+          setMessages(prev => {
+            const exists = prev.some(m => m.id === newMessage.id);
+            if (exists) {
+              return prev;
+            }
+            return [...prev, newMessage];
+          });
+          markThreadAsRead();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [threadId]);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({animated: true});
+      }, 100);
+    }
+  }, [messages]);
 
   const fetchMessages = async () => {
     try {
+      const cached = await cacheGet<any[]>(cacheKey);
+      if (cached?.length) {
+        setMessages(cached);
+      }
+
       const {data} = await supabase
         .from('chat_messages')
         .select('*, sender:profiles!sender_id(full_name)')
@@ -36,6 +79,7 @@ const ChatConversationScreen = ({navigation, route}: any) => {
         .order('created_at', {ascending: true});
       if (data) {
         setMessages(data);
+        await cacheSet(cacheKey, data);
       }
     } catch (e) {
       console.error('Chat message fetch error:', e);
@@ -84,8 +128,8 @@ const ChatConversationScreen = ({navigation, route}: any) => {
         content,
       });
       setDraft('');
-      fetchMessages();
       markThreadAsRead();
+      await fetchMessages();
     } catch (e) {
       console.error('Chat send error:', e);
     }
@@ -96,6 +140,43 @@ const ChatConversationScreen = ({navigation, route}: any) => {
     await fetchMessages();
     setRefreshing(false);
   };
+
+  const renderMessage = useCallback(
+    ({item}: {item: any}) => {
+      const isMine = item.sender_id === user?.id;
+      return (
+        <View
+          style={[
+            styles.messageBubble,
+            isMine ? styles.messageMine : styles.messageOther,
+          ]}>
+          <Text style={[styles.messageText, isMine && styles.messageTextMine]}>
+            {item.content}
+          </Text>
+          <Text style={[styles.messageMeta, isMine && styles.messageMetaMine]}>
+            {item.sender?.full_name || 'SportMate'} •{' '}
+            {new Date(item.created_at).toLocaleTimeString('tr-TR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </Text>
+        </View>
+      );
+    },
+    [user?.id],
+  );
+
+  const renderEmpty = useCallback(
+    () => (
+      <View style={styles.emptyState}>
+        <BadgeIcon label="CH" size={58} color={COLORS.lightGray} backgroundColor={COLORS.white} />
+        <Text style={styles.emptyText}>Henüz mesaj yok. İlk mesajı sen gönder.</Text>
+      </View>
+    ),
+    [],
+  );
+
+  const keyExtractor = useCallback((item: any) => item.id?.toString(), []);
 
   return (
     <KeyboardAvoidingView
@@ -113,40 +194,20 @@ const ChatConversationScreen = ({navigation, route}: any) => {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        ref={flatListRef}
+        data={messages}
+        renderItem={renderMessage}
+        keyExtractor={keyExtractor}
         contentContainerStyle={styles.messages}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        showsVerticalScrollIndicator={false}>
-        {messages.length === 0 ? (
-          <View style={styles.emptyState}>
-            <BadgeIcon label="CH" size={58} color={COLORS.lightGray} backgroundColor={COLORS.white} />
-            <Text style={styles.emptyText}>Henüz mesaj yok. İlk mesajı sen gönder.</Text>
-          </View>
-        ) : (
-          messages.map(message => {
-            const isMine = message.sender_id === user?.id;
-            return (
-              <View
-                key={message.id}
-                style={[
-                  styles.messageBubble,
-                  isMine ? styles.messageMine : styles.messageOther,
-                ]}>
-                <Text style={[styles.messageText, isMine && styles.messageTextMine]}>
-                  {message.content}
-                </Text>
-                <Text style={[styles.messageMeta, isMine && styles.messageMetaMine]}>
-                  {message.sender?.full_name || 'SportMate'} •{' '}
-                  {new Date(message.created_at).toLocaleTimeString('tr-TR', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Text>
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+        ListEmptyComponent={renderEmpty}
+        showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        onContentSizeChange={() => {
+          flatListRef.current?.scrollToEnd({animated: true});
+        }}
+      />
 
       <View style={styles.composer}>
         <Input
@@ -201,6 +262,7 @@ const styles = StyleSheet.create({
   messages: {
     padding: SIZES.padding,
     paddingBottom: 120,
+    flexGrow: 1,
   },
   emptyState: {
     alignItems: 'center',

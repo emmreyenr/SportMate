@@ -87,7 +87,7 @@ const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   accessory: 'none',
 };
 
-const ProfileScreen = () => {
+const ProfileScreen = ({navigation}: any) => {
   const {profile, signOut, updateProfile, role, user} = useAuth();
   const [editing, setEditing] = useState(false);
   const [showInstructorForm, setShowInstructorForm] = useState(false);
@@ -737,6 +737,27 @@ const ProfileScreen = () => {
               </View>
             ) : null}
 
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Fotoğraf Galerisi</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.galleryScroll}>
+                {AVATAR_STYLES.map(style => (
+                  <View key={style.id} style={styles.galleryCard}>
+                    <AppAvatar
+                      name={fullName || profile?.full_name}
+                      avatarStyle={style.id}
+                      avatarConfig={avatarConfig}
+                      gender={(gender || profile?.gender) as Gender | undefined}
+                      size={72}
+                    />
+                    <Text style={styles.galleryLabel}>{style.label}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+
             <View style={styles.menu}>
               <TouchableOpacity
                 style={styles.menuItem}
@@ -780,6 +801,22 @@ const ProfileScreen = () => {
                 }}>
                 <BadgeIcon label="YR" size={24} color={COLORS.warning} backgroundColor="#FFF4E5" />
                 <Text style={styles.menuText}>Yardım & Destek</Text>
+                <BadgeIcon label=">" size={18} color={COLORS.gray} backgroundColor="transparent" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => navigation.navigate('Achievements')}>
+                <BadgeIcon label="SP" size={24} color="#FF9500" backgroundColor="#FFF3E0" />
+                <Text style={styles.menuText}>Başarılarım</Text>
+                <BadgeIcon label=">" size={18} color={COLORS.gray} backgroundColor="transparent" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => navigation.navigate('Calendar')}>
+                <BadgeIcon label="MS" size={24} color="#2196F3" backgroundColor="#E3F2FD" />
+                <Text style={styles.menuText}>Takvimim</Text>
                 <BadgeIcon label=">" size={18} color={COLORS.gray} backgroundColor="transparent" />
               </TouchableOpacity>
 
@@ -1097,6 +1134,24 @@ const styles = StyleSheet.create({
   },
   logoutItem: {
     marginTop: 4,
+  },
+  galleryScroll: {
+    gap: 12,
+    paddingVertical: 4,
+  },
+  galleryCard: {
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: SIZES.radiusLg,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    ...SHADOWS.small,
+  },
+  galleryLabel: {
+    marginTop: 8,
+    fontSize: SIZES.sm,
+    fontWeight: '700',
+    color: COLORS.darkGray,
   },
   formHint: {
     fontSize: SIZES.sm,

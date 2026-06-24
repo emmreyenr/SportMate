@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useState, useMemo, useCallback} from 'react';
 import {
   View,
   Text,
@@ -6,32 +6,97 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
+  ScrollView,
 } from 'react-native';
 import {COLORS, SIZES, SHADOWS} from '../../utils/theme';
 import {supabase} from '../../services/supabase';
 import {useAuth} from '../../context/AuthContext';
 import BadgeIcon from '../../components/BadgeIcon';
 import AppAvatar from '../../components/AppAvatar';
+import {cacheGet, cacheSet} from '../../services/offlineCache';
+import Input from '../../components/Input';
+import PhotoStrip from '../../components/PhotoStrip';
+
+const CACHE_KEY_LESSONS = 'lesson_list';
+
+const SPORT_FILTERS = ['Tümü', 'Tenis', 'Futbol', 'Basketbol', 'Fitness', 'Yüzme'];
+const LEVEL_FILTERS = ['Tümü', 'Başlangıç', 'Orta', 'İleri'];
+
+const PRICE_FILTERS = [
+  {label: 'Tümü', min: 0, max: Infinity},
+  {label: '0-500 TL', min: 0, max: 500},
+  {label: '500-1000 TL', min: 500, max: 1000},
+  {label: '1000+ TL', min: 1000, max: Infinity},
+];
 
 const LessonListScreen = ({navigation}: any) => {
   const {user} = useAuth();
   const [lessons, setLessons] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedSport, setSelectedSport] = useState('Tümü');
+  const [selectedPriceIndex, setSelectedPriceIndex] = useState(0);
+  const [selectedLevel, setSelectedLevel] = useState('Tümü');
+  const [locationQuery, setLocationQuery] = useState('');
 
   useEffect(() => {
     fetchLessons();
   }, []);
 
   const fetchLessons = async () => {
-    const {data} = await supabase
-      .from('lessons')
-      .select(
-        '*, instructor:profiles!instructor_id(full_name, trust_score, avatar_url, gender, avatar_style, avatar_config, privacy_settings)',
-      )
-      .eq('available', true)
-      .order('created_at', {ascending: false});
-    if (data) setLessons(data);
+    try {
+      const {data} = await supabase
+        .from('lessons')
+        .select(
+          '*, instructor:profiles!instructor_id(full_name, trust_score, avatar_url, gender, avatar_style, avatar_config, privacy_settings)',
+        )
+        .eq('available', true)
+        .order('created_at', {ascending: false});
+      if (data) {
+        setLessons(data);
+        await cacheSet(CACHE_KEY_LESSONS, data);
+      }
+    } catch {
+      const cached = await cacheGet<any[]>(CACHE_KEY_LESSONS);
+      if (cached) {
+        setLessons(cached);
+      }
+    }
   };
+
+  const filteredLessons = useMemo(() => {
+    let result = lessons;
+
+    if (selectedSport !== 'Tümü') {
+      result = result.filter(
+        l =>
+          l.sport?.toLowerCase() === selectedSport.toLowerCase(),
+      );
+    }
+
+    if (selectedLevel !== 'Tümü') {
+      result = result.filter(
+        l => (l.level || 'Orta').toLowerCase() === selectedLevel.toLowerCase(),
+      );
+    }
+
+    const priceRange = PRICE_FILTERS[selectedPriceIndex];
+    if (priceRange.label !== 'Tümü') {
+      result = result.filter(
+        l => l.price >= priceRange.min && l.price < priceRange.max,
+      );
+    }
+
+    if (locationQuery.trim()) {
+      const normalizedQuery = locationQuery.trim().toLowerCase();
+      result = result.filter(lesson =>
+        `${lesson.location || ''} ${lesson.instructor?.full_name || ''}`
+          .toLowerCase()
+          .includes(normalizedQuery),
+      );
+    }
+
+    return result;
+  }, [lessons, selectedLevel, selectedPriceIndex, selectedSport, locationQuery]);
 
   const bookLesson = async (lesson: any) => {
     Alert.alert(
@@ -73,6 +138,40 @@ const LessonListScreen = ({navigation}: any) => {
     });
   };
 
+  const renderSportChip = useCallback(
+    (sport: string) => {
+      const active = selectedSport === sport;
+      return (
+        <TouchableOpacity
+          key={sport}
+          style={[styles.chip, active && styles.chipActive]}
+          onPress={() => setSelectedSport(sport)}>
+          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+            {sport}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [selectedSport],
+  );
+
+  const renderPriceChip = useCallback(
+    (filter: (typeof PRICE_FILTERS)[number], index: number) => {
+      const active = selectedPriceIndex === index;
+      return (
+        <TouchableOpacity
+          key={filter.label}
+          style={[styles.chip, active && styles.chipActive]}
+          onPress={() => setSelectedPriceIndex(index)}>
+          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+            {filter.label}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [selectedPriceIndex],
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -80,8 +179,55 @@ const LessonListScreen = ({navigation}: any) => {
         <Text style={styles.subtitle}>Profesyonel eğitimcilerden ders al</Text>
       </View>
 
+      <View style={styles.filterSection}>
+        <Text style={styles.filterLabel}>Spor Dalı</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}>
+          {SPORT_FILTERS.map(renderSportChip)}
+        </ScrollView>
+
+        <Text style={[styles.filterLabel, {marginTop: 10}]}>Seviye</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}>
+          {LEVEL_FILTERS.map(level => {
+            const active = selectedLevel === level;
+            return (
+              <TouchableOpacity
+                key={level}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setSelectedLevel(level)}>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {level}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={[styles.filterLabel, {marginTop: 10}]}>Fiyat Aralığı</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}>
+          {PRICE_FILTERS.map((f, i) => renderPriceChip(f, i))}
+        </ScrollView>
+
+        <Text style={[styles.filterLabel, {marginTop: 10}]}>Konum</Text>
+        <Input
+          placeholder="Kadıköy, Beşiktaş, Maslak..."
+          value={locationQuery}
+          onChangeText={setLocationQuery}
+          icon="phone-outline"
+          autoCapitalize="words"
+        />
+      </View>
+
       <FlatList
-        data={lessons}
+        data={filteredLessons}
         keyExtractor={item => item.id}
         refreshing={refreshing}
         onRefresh={async () => {
@@ -103,6 +249,9 @@ const LessonListScreen = ({navigation}: any) => {
               <View style={{flex: 1, marginLeft: 12}}>
                 <Text style={styles.cardTitle}>{item.title}</Text>
                 <Text style={styles.cardSport}>{item.sport}</Text>
+                <Text style={styles.cardSport}>
+                  {(item.level || 'Orta')} • {item.location || 'Konum belirtilecek'}
+                </Text>
               </View>
               <Text style={styles.price}>{item.price} TL</Text>
             </View>
@@ -128,6 +277,7 @@ const LessonListScreen = ({navigation}: any) => {
             </View>
 
             {item.description ? <Text style={styles.desc}>{item.description}</Text> : null}
+            <PhotoStrip images={item.gallery_urls} compact label="Ders galeri" />
 
             <View style={styles.actionRow}>
               <TouchableOpacity
@@ -168,6 +318,44 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     color: COLORS.gray,
     marginTop: 4,
+  },
+  filterSection: {
+    backgroundColor: COLORS.white,
+    paddingHorizontal: SIZES.padding,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.lightGray,
+  },
+  filterLabel: {
+    fontSize: SIZES.sm,
+    fontWeight: '700',
+    color: COLORS.darkGray,
+    marginBottom: 6,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.lightGray,
+  },
+  chipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  chipText: {
+    fontSize: SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.gray,
+  },
+  chipTextActive: {
+    color: COLORS.white,
   },
   list: {
     padding: SIZES.padding,
